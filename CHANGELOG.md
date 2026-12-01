@@ -2,6 +2,53 @@
 
 All notable changes to this reference implementation are documented here.
 
+## 0.10.0 - 2026-12-01
+
+This minor release aligns the adapter with Conformance Supplement 0.6 of
+specification `v0.6.0`. Several diagnostics change for existing callers, and
+imports that contain negative zero are now refused instead of silently
+storing positive zero.
+
+### Changed
+
+- `compile_spss_request` and the `frontend_contract` selector report
+  `request_schema_invalid` instead of `invalid_spss_request`. Duplicate
+  variable names (case-insensitive) and a numeric value label on a string
+  variable report the same code.
+- A string compared with a number reports `expression_type_unsupported`
+  instead of `type_mismatch`, in both frontends and for raw plans in binding.
+- Arithmetic in a `COMPUTE` value or inside an `IF` predicate, including `*`
+  and `**`, reports `expression_type_unsupported`. `*` is now a token, so
+  `SELECT * FROM q1.` reports `unsupported_spss_command`.
+- A `replace` recode whose target is not its source reports
+  `target_already_exists` instead of `invalid_transformation_plan`.
+- `RECODE q1 (ELSE = 0).` and text after the last terminated command without
+  a period report `spss_syntax_error`.
+- `AND OR NOT TO EQ NE LT LE GT GE BY ALL WITH` are never variable names or
+  targets (`spss_syntax_error`). `NaN` and `Infinity` may now name variables
+  and are refused only in operand position.
+- Official Frontend 0.3 `*` and `COMMENT` comments end at a period followed
+  by whitespace or the end of the input, so `* ratio 1.5 is kept.` is one
+  comment.
+- The default frontend (Frontend 0.2) refuses slash-separated `FORMATS`
+  groups with `spss_syntax_error`. Keywords match ASCII case-insensitively
+  only, on both frontends.
+- Variable names match by the unconditional per-code-point lowercase mapping
+  instead of Unicode case folding, in the frontends, plan binding and
+  in-place apply. `STRASSE` no longer matches `straße`; `ÄRA` still matches
+  `ära`.
+- SAV/ZSAV import refuses negative zero before mutation with
+  `target_capability_exceeded` (reason `negative_zero_numeric_value`) on every
+  SQL profile. Capabilities declare `negative_zero: reject_before_mutation`;
+  the NaN reader policy is unchanged.
+
+### Added
+
+- `tests/test_conformance_supplement.py` runs the seven supplement manifests
+  of the pinned specification checkout: Frontend 0.1, 0.2 and 0.3, Plan 0.1
+  and 0.2, In-Place 0.1 on SQLite, and SAV/ZSAV 1.0 on SQLite with the
+  runner-generated negative-zero and NaN fixtures.
+
 ## 0.9.1 - 2026-11-09
 
 This patch release speeds up SAV import and export. Behavior, error codes and
