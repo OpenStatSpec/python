@@ -49,6 +49,12 @@ storing positive zero.
   and 0.2, In-Place 0.1 on SQLite, and SAV/ZSAV 1.0 on SQLite with the
   runner-generated negative-zero and NaN fixtures.
 
+The specification is pinned to released `v0.6.0` at exact commit
+`d76121ec343cf9614fb8ad2f8cc50f72ee29966e`; the required SPSS codec remains
+`openstatspec-pyspssio==0.5.1.post2`. Python claims no Frontend 0.1 contract,
+so the supplement case that refuses Frontend 0.2 commands under the 0.1
+contract is skipped.
+
 ## 0.9.1 - 2026-11-09
 
 This patch release speeds up SAV import and export. Behavior, error codes and

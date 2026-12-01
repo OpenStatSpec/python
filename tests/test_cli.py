@@ -45,8 +45,8 @@ def test_capability_matrix_is_public_and_cli_matches_engine_boundary(capsys) -> 
     assert matrix["adapter_version"] == "0.10.0"
     assert matrix["database_io_policy"] == "openstatspec-database-io-v1"
     assert matrix["specification_status"] == "released"
-    assert matrix["specification_release"] == "v0.5.0"
-    assert matrix["specification_commit"] == "864e84479f554b8ee250ffed44c4dfb963750d4a"
+    assert matrix["specification_release"] == "v0.6.0"
+    assert matrix["specification_commit"] == "d76121ec343cf9614fb8ad2f8cc50f72ee29966e"
     assert matrix["directions"] == ["import", "export", "semantic_round_trip"]
     assert matrix["active_connection"] is None
     assert matrix["engine"]["package"] == "openstatspec-pyspssio"

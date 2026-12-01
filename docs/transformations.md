@@ -140,9 +140,11 @@ the existing CLI remains on that compatibility path.
 
 Evidence: `tests/test_frontend_v03.py` runs the 35 declared and all 90 effective
 cases from specification commit
-`864e84479f554b8ee250ffed44c4dfb963750d4a`, applying only the published inherited
+`d76121ec343cf9614fb8ad2f8cc50f72ee29966e` (`v0.6.0`), applying only the published inherited
 contract overrides and two comment supersessions. It checks exact Plan 0.1/0.2
 objects/hashes, source hashes, diagnostics, and declared output metadata.
+`tests/test_conformance_supplement.py` runs the Conformance Supplement 0.6
+manifests of the same checkout.
 Local SQLite integration checks UNKNOWN, sequential data and metadata,
 identity, audit provenance, and absence of copy/history artifacts. Existing
 frontend, plan, and in-place suites remain in the gate. This is not new service

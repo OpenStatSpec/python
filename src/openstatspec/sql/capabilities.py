@@ -20,9 +20,9 @@ from ..core import UnsupportedOperationError
 
 # Release/build automation binds the adapter to the exact language-neutral
 # specification revision used for normative fixtures and profile semantics.
-SPECIFICATION_COMMIT = "864e84479f554b8ee250ffed44c4dfb963750d4a"
+SPECIFICATION_COMMIT = "d76121ec343cf9614fb8ad2f8cc50f72ee29966e"
 SPECIFICATION_STATUS = "released"
-SPECIFICATION_RELEASE: str | None = "v0.5.0"
+SPECIFICATION_RELEASE: str | None = "v0.6.0"
 
 DOLT_WRITE_CONFORMANCE = {
     "declaration_schema_id": "openstatspec-dolt-adapter-declaration-v1",

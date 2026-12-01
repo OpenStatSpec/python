@@ -86,8 +86,9 @@ The canonical transformation core and SPSS syntax frontend are separate public
 surfaces. A release must run the specification-owned canonical-plan and SPSS
 frontend conformance fixtures, including `tests/test_frontend_v03.py` with all
 90 effective official Frontend 0.3 cases (35 declared plus inherited cases with
-published overrides/supersessions) from exact specification commit
-`864e84479f554b8ee250ffed44c4dfb963750d4a`. Then exercise the generic plan apply
+published overrides/supersessions) and `tests/test_conformance_supplement.py`
+with the seven Conformance Supplement 0.6 manifests from exact specification
+commit `d76121ec343cf9614fb8ad2f8cc50f72ee29966e`. Then exercise the generic plan apply
 API, SPSS compatibility apply path, and explicitly selected official 0.3 apply.
 Python schema-extension and legacy acceptance tests are separate compatibility
 evidence, not official Plan 0.3 conformance; no official Plan 0.3 exists.
@@ -260,9 +261,9 @@ publication evidence. No push, PR, tag or publication was performed.
    without a database connection.
 5. Confirm `openstatspec capabilities` reflects the intended support boundary.
 6. Confirm CI, release fixtures, and capabilities use the published OpenStatSpec
-   specification `v0.5.0` at exact commit
-   `864e84479f554b8ee250ffed44c4dfb963750d4a`, publish
-   `specification_status=released`, and set `specification_release` to `v0.5.0`.
+   specification `v0.6.0` at exact commit
+   `d76121ec343cf9614fb8ad2f8cc50f72ee29966e`, publish
+   `specification_status=released`, and set `specification_release` to `v0.6.0`.
    Use an exact checkout via `OPENSTATSPEC_SPECIFICATION_DIR` for local tests.
 7. Review this document, the README, and CHANGELOG for accurate scope. Finalize
    the 0.9.0 changelog date as 2026-09-10 before selecting the final release commit.
