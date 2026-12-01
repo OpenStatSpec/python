@@ -18,7 +18,7 @@ from ...transform.plan import (
     TransformationPlan, TypedValue, ValueLabel,
 )
 from ...transform.schema import (
-    BoundTransformation, StorageKind, VariableDefinition, VariableSchema,
+    BoundTransformation, StorageKind, VariableDefinition, VariableSchema, name_key,
 )
 from ...transform.validation import bind_transformation_plan
 from .syntax import (
@@ -48,7 +48,7 @@ def _resolve(
 ) -> tuple[int, VariableDefinition]:
     matches = [
         (index, variable) for index, variable in enumerate(variables)
-        if variable.name.casefold() == name.casefold()
+        if name_key(variable.name) == name_key(name)
     ]
     if len(matches) != 1:
         raise frontend_error(
@@ -86,17 +86,11 @@ def _bind_predicate(
             return _bind_predicate(expanded, variables, negated=negated and syntax.operator == "ne")
         left, left_type = _bind_operand(syntax.left, variables)
         right, right_type = _bind_operand(syntax.right, variables)
-        if left_type != right_type:
+        if "string" in (left_type, right_type):
             raise frontend_error(
-                "type_mismatch",
-                "Comparison operands must have the same storage kind.",
+                "expression_type_unsupported",
+                "String comparisons are outside the bounded frontend.",
                 span=syntax.span, left_type=left_type, right_type=right_type,
-            )
-        if syntax.operator != "=" and left_type != "binary64":
-            raise frontend_error(
-                "type_mismatch",
-                "Ordered comparisons require numeric operands.",
-                span=syntax.span, operator=syntax.operator,
             )
         operator = ({"=": "=", "<": ">=", "<=": ">", ">": "<=", ">=": "<"}[syntax.operator] if negated else syntax.operator)
         return ComparisonExpression(left, operator, right)
@@ -129,7 +123,7 @@ def _assignment(
         )
     matches = [
         (index, variable) for index, variable in enumerate(variables)
-        if variable.name.casefold() == target_name.casefold()
+        if name_key(variable.name) == name_key(target_name)
     ]
     if matches:
         _, target = matches[0]
@@ -286,7 +280,7 @@ def _bind_recode(
                     span=target_span, target=target_name,
                 )
             if any(
-                variable.name.casefold() == target_name.casefold()
+                name_key(variable.name) == name_key(target_name)
                 for variable in variables
             ):
                 raise frontend_error(
@@ -404,7 +398,7 @@ def bind_spss_syntax(
                         target=variable_token.text,
                     )
                 if any(
-                    variable.name.casefold() == variable_token.text.casefold()
+                    name_key(variable.name) == name_key(variable_token.text)
                     for variable in variables
                 ):
                     raise frontend_error(
@@ -446,7 +440,7 @@ def bind_spss_syntax(
             condition = _bind_predicate(command.condition, variables)
             target_matches = [
                 (index, variable) for index, variable in enumerate(variables)
-                if variable.name.casefold() == command.target.text.casefold()
+                if name_key(variable.name) == name_key(command.target.text)
             ]
             if len(target_matches) != 1:
                 raise frontend_error(

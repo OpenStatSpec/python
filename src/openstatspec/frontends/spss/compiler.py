@@ -61,7 +61,7 @@ def compile_spss_syntax(
 ) -> SpssFrontendCompilation:
     """Parse and bind source without SQL generation or database mutation."""
     if frontend_contract not in (None, SPSS_FRONTEND_V03_CONTRACT):
-        raise frontend_error("invalid_spss_request", "Select the exact official Frontend 0.3 contract or omit the selector for legacy behavior.")
+        raise frontend_error("request_schema_invalid", "Select the exact official Frontend 0.3 contract or omit the selector for legacy behavior.")
     normalized = normalize_spss_source(source)
     program = parse_spss_syntax(normalized, official_v03=frontend_contract is not None)
     try:
@@ -81,7 +81,7 @@ def compile_spss_syntax(
 def compile_spss_request(request: Mapping[str, Any]) -> SpssFrontendCompilation:
     """Validate the exact official Frontend 0.3 request, then use the shared frontend."""
     def invalid():
-        raise frontend_error("invalid_spss_request", "Request must conform to the official Frontend 0.3 schema.")
+        raise frontend_error("request_schema_invalid", "Request must conform to the official Frontend 0.3 schema.")
 
     if not isinstance(request, Mapping) or set(request) != {"contract", "input_alias", "input_schema", "source_text"}:
         invalid()
@@ -133,5 +133,5 @@ def compile_spss_request(request: Mapping[str, Any]) -> SpssFrontendCompilation:
             ))
         schema = VariableSchema(tuple(variables))
     except (ValueError, TypeError, OverflowError) as error:
-        raise frontend_error("invalid_spss_request", "Invalid Frontend 0.3 input schema.") from error
+        raise frontend_error("request_schema_invalid", "Invalid Frontend 0.3 input schema.") from error
     return compile_spss_syntax(request["source_text"], schema, input_alias=request["input_alias"], frontend_contract=SPSS_FRONTEND_V03_CONTRACT)

@@ -32,10 +32,10 @@ def test_profile_detection_tracks_supported_dialect_urls() -> None:
 def test_profile_declarations_publish_released_specification_provenance() -> None:
     for declaration in capabilities.profile_declarations().values():
         assert declaration["specification_status"] == "released"
-        assert declaration["specification_release"] == "v0.5.0"
+        assert declaration["specification_release"] == "v0.6.0"
         assert (
             declaration["specification_commit"]
-            == "864e84479f554b8ee250ffed44c4dfb963750d4a"
+            == "d76121ec343cf9614fb8ad2f8cc50f72ee29966e"
         )
 
 def test_profile_preflight_fails_without_transforming_a_wide_dataset() -> None:

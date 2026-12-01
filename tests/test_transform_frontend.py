@@ -451,7 +451,7 @@ def test_arbitrary_sql_and_python_sources_fail_closed() -> None:
     schema = _schema(VariableDefinition("q1", "numeric"))
     assert _error(
         "SELECT * FROM q1.", schema,
-    ).code == "spss_syntax_error"
+    ).code == "unsupported_spss_command"
     assert _error(
         "PYTHON PROGRAM.", schema,
     ).code == "unsupported_spss_command"

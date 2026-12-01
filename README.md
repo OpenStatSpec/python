@@ -4,8 +4,8 @@ The reference Python implementation of the OpenStatSpec specification.
 
 This package implements the specification; it does not define or extend it.
 The normative model lives in the `OpenStatSpec/specification` repository.
-Python 0.9.1 pins released specification `v0.5.0` at
-`864e84479f554b8ee250ffed44c4dfb963750d4a` and selects SAV/ZSAV 1.0 with
+Python 0.10.0 pins released specification `v0.6.0` at
+`d76121ec343cf9614fb8ad2f8cc50f72ee29966e` and selects SAV/ZSAV 1.0 with
 `database_io_policy=openstatspec-database-io-v1`. It implements the explicitly
 selected optional official SPSS Frontend 0.3 over unchanged Plan 0.1/0.2, not
 the separate optional Transformation Workflow 0.3 profile.
@@ -24,6 +24,12 @@ reshape data, create EAV or long-form tables, or harmonize studies or waves.
 Unsupported source features, SQL targets, or export paths fail explicitly.
 There is no silent truncation, type conversion, metadata loss, or partial
 import.
+
+Numeric source values must be finite binary64 or system missing. A SAV NaN
+becomes SQL NULL (system missing) under the declared
+`canonicalize_to_sql_null_during_spss_decode` reader policy. Infinities and
+negative zero are refused before mutation on every SQL profile, because not
+every profile keeps the sign of zero.
 
 ## Package layout
 

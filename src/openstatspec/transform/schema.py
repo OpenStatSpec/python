@@ -11,6 +11,15 @@ from .plan import TransformationPlan, ValueLabel
 StorageKind = Literal["numeric", "string"]
 
 
+def name_key(name: str) -> str:
+    """Case-insensitive variable-name key.
+
+    Unconditional per-code-point lowercase mapping, not case folding: no
+    context-sensitive mapping such as final sigma applies.
+    """
+    return "".join(character.lower() for character in name)
+
+
 @dataclass(frozen=True)
 class VariableDefinition:
     name: str
@@ -79,7 +88,7 @@ class VariableSchema:
     variables: tuple[VariableDefinition, ...]
 
     def __post_init__(self) -> None:
-        names = [variable.name.casefold() for variable in self.variables]
+        names = [name_key(variable.name) for variable in self.variables]
         if len(names) != len(set(names)):
             raise ValueError("Variable names must be unique case-insensitively.")
 
