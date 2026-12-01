@@ -26,6 +26,7 @@ from ..transform import (
     VariableDefinition, VariableSchema, bind_transformation_plan,
     transformation_plan_from_dict,
 )
+from ..transform.schema import name_key
 from .capabilities import effective_profile
 from .dolt_conformance import DoltConformanceSource
 from .normative import catalog as core_catalog
@@ -438,7 +439,7 @@ def _operand_expression(
         assert operand.value is not None
         return literal(_typed_value(operand.value))
     assert operand.variable is not None
-    variable = by_name[operand.variable.casefold()]
+    variable = by_name[name_key(operand.variable)]
     return relation.c[str(variable["physical_name"])]
 
 
@@ -490,12 +491,12 @@ def _apply_plan_on_connection(
     plan = submission.plan
     bound = bind_transformation_plan(plan, schema)
     deleted_names = {
-        operation.variable.casefold() for operation in plan.operations
+        name_key(operation.variable) for operation in plan.operations
         if isinstance(operation, DeleteVariableOperation)
     }
     original_deletions = {
         str(row["variable_id"]): str(row["source_name"]) for row in variables
-        if str(row["source_name"]).casefold() in deleted_names
+        if name_key(str(row["source_name"])) in deleted_names
     }
     if original_deletions and inspect(connection).has_table("derived_variable_lineage"):
         lineage = workflow_catalog(MetaData()).derived_variable_lineage
@@ -579,7 +580,7 @@ def _apply_plan_on_connection(
         prefix_output = bind_transformation_plan(prefix, schema).output_schema
         created = next(
             variable for variable in prefix_output.variables
-            if variable.name.casefold() == operation.target.casefold()
+            if name_key(variable.name) == name_key(operation.target)
         )
         if created.storage_kind != "numeric":
             unsupported_targets.append(operation.target)
@@ -594,7 +595,7 @@ def _apply_plan_on_connection(
         table_name, MetaData(), schema=dataset.get("physical_table_schema"),
         autoload_with=connection,
     )
-    by_name = {str(row["source_name"]).casefold(): row for row in variables}
+    by_name = {name_key(str(row["source_name"])): row for row in variables}
     used_physical = {str(row["physical_name"]).casefold() for row in variables}
     next_source_ordinal = max(
         (int(row["source_ordinal"]) for row in variables), default=0,
@@ -696,13 +697,13 @@ def _apply_plan_on_connection(
             connection.execute(insert(core.variable).values(**created_target))
             variables.append(created_target)
             next_source_ordinal += 1
-            by_name[str(created_target["source_name"]).casefold()] = created_target
+            by_name[name_key(str(created_target["source_name"]))] = created_target
             _failure_boundary("catalog")
         if isinstance(operation, CreateVariableOperation):
             continue
         if isinstance(operation, RecodeOperation):
-            source_variable = by_name[operation.source.casefold()]
-            target_variable = by_name[operation.target.casefold()]
+            source_variable = by_name[name_key(operation.source)]
+            target_variable = by_name[name_key(operation.target)]
             source_column = relation.c[str(source_variable["physical_name"])]
             target_column = relation.c[str(target_variable["physical_name"])]
             expression = case(
@@ -718,13 +719,13 @@ def _apply_plan_on_connection(
             connection.execute(update(relation).values({target_column: expression}))
             _failure_boundary("data")
         elif isinstance(operation, AssignOperation):
-            target = by_name[operation.target.casefold()]
+            target = by_name[name_key(operation.target)]
             target_column = relation.c[str(target["physical_name"])]
             value = _operand_expression(operation.value, relation, by_name)
             connection.execute(update(relation).values({target_column: value}))
             _failure_boundary("data")
         elif isinstance(operation, ConditionalAssignOperation):
-            target = by_name[operation.target.casefold()]
+            target = by_name[name_key(operation.target)]
             target_column = relation.c[str(target["physical_name"])]
             value = _operand_expression(operation.value, relation, by_name)
             condition = _predicate_expression(operation.condition, relation, by_name)
@@ -733,7 +734,7 @@ def _apply_plan_on_connection(
             )
             _failure_boundary("data")
         elif isinstance(operation, SetVariableLabelOperation):
-            variable = by_name[operation.variable.casefold()]
+            variable = by_name[name_key(operation.variable)]
             connection.execute(update(core.variable).where(
                 core.variable.c.variable_id == variable["variable_id"]
             ).values(variable_label=operation.label))
@@ -742,12 +743,12 @@ def _apply_plan_on_connection(
             _replace_value_labels(
                 connection,
                 core=core,
-                variable=by_name[operation.variable.casefold()],
+                variable=by_name[name_key(operation.variable)],
                 labels=operation.labels,
             )
             _failure_boundary("catalog")
         elif isinstance(operation, SetFormatOperation):
-            variable = by_name[operation.variable.casefold()]
+            variable = by_name[name_key(operation.variable)]
             connection.execute(update(core.variable).where(
                 core.variable.c.variable_id == variable["variable_id"]
             ).values(
@@ -760,19 +761,19 @@ def _apply_plan_on_connection(
             ))
             _failure_boundary("catalog")
         elif isinstance(operation, SetMeasurementLevelOperation):
-            variable = by_name[operation.variable.casefold()]
+            variable = by_name[name_key(operation.variable)]
             connection.execute(update(core.variable).where(
                 core.variable.c.variable_id == variable["variable_id"]
             ).values(measurement_level=operation.level))
             _failure_boundary("catalog")
         elif isinstance(operation, DeleteVariableOperation):
-            variable = by_name[operation.variable.casefold()]
+            variable = by_name[name_key(operation.variable)]
             connection.exec_driver_sql(
                 f"ALTER TABLE {qualified_table} DROP COLUMN "
                 f"{quote(variable['physical_name'])}"
             )
             _delete_variable_metadata(connection, core=core, variable=variable)
-            by_name.pop(operation.variable.casefold(), None)
+            by_name.pop(name_key(operation.variable), None)
             variables = [
                 row for row in variables
                 if row["variable_id"] != variable["variable_id"]

@@ -590,6 +590,7 @@ def _profile(
             "adapter_input": "finite_binary64_or_null",
             "positive_infinity": "reject_before_mutation",
             "negative_infinity": "reject_before_mutation",
+            "negative_zero": "reject_before_mutation",
             "live_bit_exact_evidence": (
                 "pending_pinned_live_conformance" if dolt_envelope
                 else "profile_conformance_claim"

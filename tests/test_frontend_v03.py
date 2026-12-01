@@ -114,7 +114,7 @@ def test_request_boundary_rejects_wrong_fields_and_types(path, value):
     target[path[-1]] = value
     with pytest.raises(openstatspec.TransformationFrontendError) as caught:
         compiler.compile_spss_request(request)
-    assert caught.value.code == "invalid_spss_request"
+    assert caught.value.code == "request_schema_invalid"
 
 
 def test_grouped_commands_and_comments_preserve_order_and_metadata():
@@ -175,7 +175,7 @@ def test_official_expansion_does_not_change_default_rejections(source):
     ("VARIABLE LEVEL / a (NOMINAL).", "spss_syntax_error"),
     ("FORMATS a TO c TO b (F8.0).", "invalid_variable_range"),
     ("/* outer /* inner */ */ EXECUTE.", "spss_syntax_error"),
-    ("COMPUTE a = 1 * not a comment.", "spss_syntax_error"),
+    ("COMPUTE a = 1 * not a comment.", "expression_type_unsupported"),
     ("COMMENT unterminated", "spss_syntax_error"),
     ("EXECUTE. VALUE LABELS.", "spss_syntax_error"),
     ("EXECUTE. ADD VALUE LABELS.", "spss_syntax_error"),
@@ -223,5 +223,5 @@ def test_request_metadata_uses_schema_fields_without_coercion_or_loss():
 def test_request_requires_every_contract_field(missing):
     request = _request()
     del request[missing]
-    with pytest.raises(openstatspec.TransformationFrontendError, match="invalid_spss_request"):
+    with pytest.raises(openstatspec.TransformationFrontendError, match="request_schema_invalid"):
         openstatspec.compile_spss_request(request)

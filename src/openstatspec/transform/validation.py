@@ -29,6 +29,7 @@ from .schema import (
     StorageKind,
     VariableDefinition,
     VariableSchema,
+    name_key,
 )
 
 
@@ -42,7 +43,7 @@ def _expected_type(storage_kind: StorageKind) -> ValueType:
 def _resolve(
     variables: dict[str, VariableDefinition], name: str
 ) -> tuple[str, VariableDefinition]:
-    key = name.casefold()
+    key = name_key(name)
     if key not in variables:
         raise frontend_error(
             "unknown_variable",
@@ -139,7 +140,7 @@ def _bind_recode(
                 f"Target name {operation.target!r} is reserved.",
                 target=operation.target,
             )
-        target_key = operation.target.casefold()
+        target_key = name_key(operation.target)
         if target_key in variables:
             raise frontend_error(
                 "target_already_exists",
@@ -204,26 +205,14 @@ def _validate_predicate(
         return
     left_type = _operand_type(predicate.left, variables)
     right_type = _operand_type(predicate.right, variables)
-    if left_type != right_type:
-        raise frontend_error(
-            "type_mismatch",
-            "Comparison operands must have the same storage type.",
-            operator=predicate.operator,
-            left_type=left_type,
-            right_type=right_type,
-        )
-    if left_type == "string":
+    if "string" in (left_type, right_type):
         raise frontend_error(
             "expression_type_unsupported",
             "String comparisons are not supported until exact, "
             "profile-independent collation semantics are available.",
             operator=predicate.operator,
-        )
-    if predicate.operator != "=" and left_type != "binary64":
-        raise frontend_error(
-            "type_mismatch",
-            "Ordered comparisons require numeric operands.",
-            operator=predicate.operator,
+            left_type=left_type,
+            right_type=right_type,
         )
 
 
@@ -245,7 +234,7 @@ def _bind_assign(
                 f"Target name {operation.target!r} is reserved.",
                 target=operation.target,
             )
-        target_key = operation.target.casefold()
+        target_key = name_key(operation.target)
         if target_key in variables:
             raise frontend_error(
                 "target_already_exists",
@@ -318,7 +307,7 @@ def bind_transformation_plan(
         raise TypeError("plan must be a TransformationPlan.")
     if not isinstance(schema, VariableSchema):
         raise TypeError("schema must be a VariableSchema.")
-    variables = {variable.name.casefold(): variable for variable in schema.variables}
+    variables = {name_key(variable.name): variable for variable in schema.variables}
     last_create = max(
         (index for index, operation in enumerate(plan.operations) if _creates_variable(operation)),
         default=-1,
@@ -392,7 +381,7 @@ def _bind_create(
     operation: CreateVariableOperation,
     variables: dict[str, VariableDefinition],
 ) -> None:
-    key = operation.variable.casefold()
+    key = name_key(operation.variable)
     if key in variables:
         raise frontend_error(
             "target_already_exists",

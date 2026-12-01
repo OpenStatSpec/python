@@ -200,7 +200,11 @@ class RecodeOperation:
         if not isinstance(self.unmatched, RecodeResult):
             _invalid("Recode unmatched behavior must be a typed result.")
         if self.target_mode == "replace" and self.source != self.target:
-            _invalid("A replace recode must target its source variable.")
+            raise frontend_error(
+                "target_already_exists",
+                "A replace recode must target its source variable.",
+                source=self.source, target=self.target,
+            )
 
     def as_dict(self) -> dict[str, Any]:
         return {

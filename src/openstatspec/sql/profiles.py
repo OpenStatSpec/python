@@ -273,6 +273,15 @@ def preflight(
                         row_ordinal=row_ordinal,
                         source_name=variable["source_name"],
                     )
+                # SQL profiles do not all keep the sign of zero; refuse, never lose it silently.
+                if value is not None and value == 0 and math.copysign(1.0, value) < 0:
+                    raise _exceeded(
+                        "negative_zero_numeric_value",
+                        f"row {row_ordinal} value for {variable['source_name']!r} "
+                        "is negative zero; negative zero is rejected before mutation.",
+                        row_ordinal=row_ordinal,
+                        source_name=variable["source_name"],
+                    )
                 row_bytes += 8
                 continue
             physical_name = str(variable["physical_name"])
@@ -344,7 +353,10 @@ def _rows_within_limits(
             if not set(map(type, column)) <= _PLAIN_NUMERIC_TYPES:
                 return False
             values = np.array(column, dtype=float)  # None becomes NaN
-            if np.isinf(values).any() or np.isnan(values).sum() != column.count(None):
+            if (
+                np.isinf(values).any() or np.isnan(values).sum() != column.count(None)
+                or np.signbit(values[values == 0]).any()
+            ):
                 return False
             row_bytes += 8
             statement_bytes += 24

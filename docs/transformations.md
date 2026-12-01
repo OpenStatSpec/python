@@ -71,7 +71,7 @@ boundary. It accepts **only** `openstatspec-spss-syntax-frontend-v0.3`, with
 exact required fields `contract`, `input_alias`, `input_schema`, and
 `source_text`. Unknown fields, missing fields, wrong types, noncanonical or
 nonfinite typed codes, ambiguous variable names, and mismatched label types
-fail closed. Request-shape failures report `invalid_spss_request`; source
+fail closed. Request-shape failures report `request_schema_invalid`; source
 failures retain the normative diagnostics. It returns no partial compilation.
 
 ```python
@@ -103,6 +103,19 @@ zero has positive-zero identity; string codes retain exact contents.
 Comments remain in the LF-normalized source hash but emit no operation;
 comment-only input is invalid. Python `STRING` and `DELETE VARIABLES` are
 rejected under the official selector.
+
+Conformance Supplement 0.6 rules apply to the official request and to the
+default frontend: a `*` or `COMMENT` comment ends at a period followed by
+whitespace or the end of the input; every command, including the last, needs
+its terminating period; `AND OR NOT TO EQ NE LT LE GT GE BY ALL WITH` are
+never variable names or targets; `NaN` and `Infinity` may name variables but
+are refused as operands; `ELSE`-only `RECODE` is a syntax error; arithmetic
+(including `*`) in a `COMPUTE` value or an `IF` predicate and any string to
+number comparison report `expression_type_unsupported`. The default frontend
+refuses slash-separated `FORMATS` groups, as Frontend 0.2 requires. Variable
+names match by the unconditional per-code-point lowercase mapping, not case
+folding, so `STRASSE` does not match `straße`. A plan `replace` recode whose
+target is not its source reports `target_already_exists`.
 
 **Explicit implementation decision:** precedence is standard SPSS order,
 comparisons → `NOT` → `AND` → `OR` (tightest first). Thus `NOT a = 1 AND

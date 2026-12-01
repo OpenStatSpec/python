@@ -14,7 +14,7 @@ from ...transform.errors import SourcePosition, SourceSpan, frontend_error
 TokenKind = Literal[
     "identifier", "number", "string", "left_paren", "right_paren",
     "equals", "less", "less_equal", "greater", "greater_equal",
-    "comma", "plus", "minus", "slash", "period", "eof", "not_equal",
+    "comma", "plus", "minus", "slash", "period", "eof", "not_equal", "star",
 ]
 
 
@@ -219,6 +219,16 @@ _NUMBER = re.compile(
 )
 _IDENTIFIER_START = frozenset("_@$#")
 _IDENTIFIER_CONTINUE = frozenset("_@$#")
+# A comment ends at a period followed by whitespace or the end of the input.
+_COMMENT_END = re.compile(r"\.(?=\s|\Z)")
+RESERVED_WORDS = frozenset({
+    "and", "or", "not", "to", "eq", "ne", "lt", "le", "gt", "ge", "by", "all", "with",
+})
+
+
+def _ascii_keyword(text: str) -> str | None:
+    """Keywords match ASCII case-insensitively only."""
+    return text.lower() if text.isascii() else None
 
 
 def _position(source: str, offset: int) -> SourcePosition:
@@ -259,7 +269,7 @@ def tokenize_spss(source: str, *, official_v03: bool = False) -> tuple[Token, ..
     punctuation: dict[str, TokenKind] = {
         "(": "left_paren", ")": "right_paren", "=": "equals",
         "<": "less", ">": "greater", ",": "comma", "+": "plus",
-        "-": "minus", "/": "slash", ".": "period",
+        "-": "minus", "/": "slash", ".": "period", "*": "star",
     }
     while offset < len(source):
         character = source[offset]
@@ -275,10 +285,10 @@ def tokenize_spss(source: str, *, official_v03: bool = False) -> tuple[Token, ..
             continue
         boundary = not tokens or tokens[-1].kind == "period"
         if official_v03 and boundary and character == "*":
-            end = source.find(".", offset)
-            if end < 0:
+            end = _COMMENT_END.search(source, offset)
+            if end is None:
                 raise frontend_error("spss_syntax_error", "Expected '.' after comment.", span=_span(source, offset, len(source)))
-            offset = end + 1
+            offset = end.end()
             continue
         if character in {"'", '"'}:
             start = offset
@@ -345,18 +355,12 @@ def tokenize_spss(source: str, *, official_v03: bool = False) -> tuple[Token, ..
                     continue
                 break
             text = source[start:offset]
-            if official_v03 and boundary and text.isascii() and text.casefold() == "comment":
-                end = source.find(".", offset)
-                if end < 0:
+            if official_v03 and boundary and _ascii_keyword(text) == "comment":
+                end = _COMMENT_END.search(source, offset)
+                if end is None:
                     raise frontend_error("spss_syntax_error", "Expected '.' after comment.", span=_span(source, start, len(source)))
-                offset = end + 1
+                offset = end.end()
                 continue
-            if text.casefold() in {"nan", "infinity"}:
-                raise frontend_error(
-                    "spss_syntax_error",
-                    "NaN and Infinity are not finite-number tokens.",
-                    span=_span(source, start, offset),
-                )
             tokens.append(Token(
                 "identifier", text, text, _span(source, start, offset),
             ))
@@ -414,10 +418,30 @@ class _Parser:
 
     def accepts_keyword(self, keyword: str) -> Token | None:
         token = self.current
-        if (token.kind == "identifier" and token.text.casefold() == keyword.casefold()
-                and (not self.official_v03 or token.text.isascii())):
+        if token.kind == "identifier" and _ascii_keyword(token.text) == keyword.lower():
             return self.advance()
         return None
+
+    def name(self, detail: str) -> Token:
+        """Expect a variable name; reserved words are never names."""
+        token = self.expects("identifier", detail)
+        self.reject_reserved((token,))
+        return token
+
+    @staticmethod
+    def reject_reserved(tokens: tuple[Token | VariableRangeSyntax, ...]) -> None:
+        for token in tokens:
+            endpoints = (
+                (token.first, token.last, *token.continuations)
+                if isinstance(token, VariableRangeSyntax) else (token,)
+            )
+            for endpoint in endpoints:
+                if _ascii_keyword(endpoint.text) in RESERVED_WORDS:
+                    raise frontend_error(
+                        "spss_syntax_error",
+                        f"Reserved word {endpoint.text!r} cannot be a variable name.",
+                        span=endpoint.span,
+                    )
 
     def expects(self, kind: TokenKind, detail: str) -> Token:
         token = self.accepts(kind)
@@ -434,7 +458,9 @@ class _Parser:
             )
         return token
 
-    def variable_list(self, *, stop_kinds: frozenset[str]) -> tuple[Token | VariableRangeSyntax, ...]:
+    def variable_list(
+        self, *, stop_kinds: frozenset[str], reserved: bool = True,
+    ) -> tuple[Token | VariableRangeSyntax, ...]:
         variables: list[Token | VariableRangeSyntax] = []
         while self.current.kind not in stop_kinds:
             if not self.official_v03 and self.accepts("comma") is not None:
@@ -454,6 +480,8 @@ class _Parser:
                 "spss_syntax_error", "Expected at least one variable name.",
                 span=self.current.span,
             )
+        if reserved:
+            self.reject_reserved(tuple(variables))
         return tuple(variables)
 
     def literal(self) -> SyntaxLiteral:
@@ -473,10 +501,27 @@ class _Parser:
 
     def operand(self) -> OperandSyntax:
         if self.current.kind == "identifier":
-            token = self.advance()
-            return OperandSyntax("variable", token.span, variable=token)
-        literal = self.literal()
-        return OperandSyntax("literal", literal.span, literal=literal)
+            if _ascii_keyword(self.current.text) in {"nan", "infinity"}:
+                raise frontend_error(
+                    "spss_syntax_error",
+                    "NaN and Infinity are not finite-number tokens.",
+                    span=self.current.span,
+                )
+            token = self.name("Expected a variable name.")
+            operand = OperandSyntax("variable", token.span, variable=token)
+        else:
+            literal = self.literal()
+            operand = OperandSyntax("literal", literal.span, literal=literal)
+        if (
+            self.current.kind in {"plus", "minus", "slash", "star"}
+            or (self.current.kind == "number" and self.current.text.startswith("-"))
+        ):
+            raise frontend_error(
+                "expression_type_unsupported",
+                "Arithmetic expressions are outside the bounded frontend.",
+                span=self.current.span,
+            )
+        return operand
 
     def comparison(self) -> PredicateSyntax:
         if self.accepts("left_paren") is not None:
@@ -491,7 +536,7 @@ class _Parser:
         token = self.current
         if self.official_v03:
             operators["not_equal"] = "ne"
-            if token.kind == "identifier" and token.text.isascii() and token.text.casefold() == "ne":
+            if token.kind == "identifier" and _ascii_keyword(token.text) == "ne":
                 operators["identifier"] = "ne"
         if token.kind not in operators:
             raise frontend_error(
@@ -531,21 +576,9 @@ class _Parser:
         )
 
     def compute(self, start: Token) -> ComputeCommandSyntax:
-        target = self.expects("identifier", "COMPUTE requires a target variable.")
+        target = self.name("COMPUTE requires a target variable.")
         self.expects("equals", "Expected '=' in COMPUTE.")
         value = self.operand()
-        if (
-            self.current.kind in {"plus", "minus", "slash"}
-            or (
-                self.current.kind == "number"
-                and self.current.text.startswith("-")
-            )
-        ):
-            raise frontend_error(
-                "expression_type_unsupported",
-                "Arithmetic expressions are outside the bounded frontend.",
-                span=self.current.span,
-            )
         end = self.expects("period", "Expected '.' after COMPUTE.")
         return ComputeCommandSyntax(target, value, _joined_span(start.span, end.span))
 
@@ -553,7 +586,7 @@ class _Parser:
         self.expects("left_paren", "Expected '(' before the IF predicate.")
         condition = self.predicate()
         self.expects("right_paren", "Expected ')' after the IF predicate.")
-        target = self.expects("identifier", "IF requires a target variable.")
+        target = self.name("IF requires a target variable.")
         self.expects("equals", "Expected '=' in IF assignment.")
         value = self.operand()
         end = self.expects("period", "Expected '.' after IF.")
@@ -562,12 +595,13 @@ class _Parser:
     def formats(self, start: Token) -> FormatsCommandSyntax:
         assignments: list[FormatAssignmentSyntax] = []
         while self.current.kind not in {"period", "eof"}:
-            if assignments or not self.official_v03:
+            # Frontend 0.2 has no slash-separated FORMATS groups.
+            if assignments and self.official_v03:
                 self.accepts("slash")
             variables = (
                 self.variable_list(stop_kinds=frozenset({"left_paren", "period", "eof", "slash"}))
                 if self.official_v03 else
-                (self.expects("identifier", "FORMATS requires a variable name."),)
+                (self.name("FORMATS requires a variable name."),)
             )
             self.expects("left_paren", "Expected '(' before an SPSS format.")
             format_token = self.expects("identifier", "Expected an SPSS format such as F1.0.")
@@ -597,8 +631,8 @@ class _Parser:
             )
             self.expects("left_paren", "Expected '(' before a measurement level.")
             level = self.expects("identifier", "Expected NOMINAL, ORDINAL, or SCALE.")
-            normalized = level.text.casefold()
-            if normalized not in {"nominal", "ordinal", "scale"} or (self.official_v03 and not level.text.isascii()):
+            normalized = _ascii_keyword(level.text)
+            if normalized not in {"nominal", "ordinal", "scale"}:
                 raise frontend_error(
                     "spss_syntax_error",
                     "Expected NOMINAL, ORDINAL, or SCALE.",
@@ -634,7 +668,7 @@ class _Parser:
     @staticmethod
     def reject_to_range(variables: tuple[Token, ...], command: str) -> None:
         range_token = next(
-            (variable for variable in variables if variable.text.casefold() == "to"),
+            (variable for variable in variables if _ascii_keyword(variable.text) == "to"),
             None,
         )
         if range_token is not None:
@@ -646,9 +680,10 @@ class _Parser:
 
     def string(self, start: Token) -> StringCommandSyntax:
         variables = self.variable_list(
-            stop_kinds=frozenset({"left_paren", "period", "eof"}),
+            stop_kinds=frozenset({"left_paren", "period", "eof"}), reserved=False,
         )
         self.reject_to_range(variables, "STRING")
+        self.reject_reserved(variables)
         self.expects("left_paren", "Expected '(' before a STRING width.")
         width_token = self.expects(
             "identifier", "STRING requires a width such as A20.",
@@ -676,8 +711,9 @@ class _Parser:
 
     def delete_variables(self, start: Token) -> DeleteVariablesCommandSyntax:
         self.expects_keyword("VARIABLES")
-        variables = self.variable_list(stop_kinds=frozenset({"period", "eof"}))
+        variables = self.variable_list(stop_kinds=frozenset({"period", "eof"}), reserved=False)
         self.reject_to_range(variables, "DELETE VARIABLES")
+        self.reject_reserved(variables)
         end = self.expects("period", "Expected '.' after DELETE VARIABLES.")
         return DeleteVariablesCommandSyntax(
             variables, _joined_span(start.span, end.span),
@@ -739,6 +775,11 @@ class _Parser:
                 "spss_syntax_error", "RECODE requires at least one rule.",
                 span=self.current.span,
             )
+        if all(clause.match.kind == "else" for clause in clauses):
+            raise frontend_error(
+                "spss_syntax_error", "RECODE requires a rule before ELSE.",
+                span=clauses[0].span,
+            )
         else_indexes = [
             index for index, clause in enumerate(clauses)
             if clause.match.kind == "else"
@@ -757,7 +798,7 @@ class _Parser:
         targets = None
         if self.accepts_keyword("INTO") is not None:
             targets = self.variable_list(stop_kinds=frozenset({"period", "eof", "slash"}) if self.official_v03 else frozenset({"period", "eof"}))
-            if self.official_v03 and any(isinstance(target, VariableRangeSyntax) or target.text.casefold() == "to" for target in targets):
+            if self.official_v03 and any(isinstance(target, VariableRangeSyntax) for target in targets):
                 raise frontend_error("spss_syntax_error", "INTO targets cannot use TO.", span=targets[0].span)
             if not self.official_v03 and len(targets) != len(sources):
                 raise frontend_error(
@@ -779,7 +820,7 @@ class _Parser:
             variables = (
                 self.variable_list(stop_kinds=frozenset({"string", "period", "eof", "slash"}))
                 if self.official_v03 else
-                (self.expects("identifier", "Expected a variable name."),)
+                (self.name("Expected a variable name."),)
             )
             label = self.expects("string", "Expected a quoted variable label.")
             assignments.extend(VariableLabelSyntax(
@@ -830,9 +871,18 @@ class _Parser:
 
     def parse(self) -> SpssSyntaxProgram:
         commands: list[SyntaxCommand] = []
+        last_period = max(
+            (index for index, token in enumerate(self.tokens) if token.kind == "period"),
+            default=-1,
+        )
         while self.current.kind != "eof":
+            if self.index > last_period:
+                raise frontend_error(
+                    "spss_syntax_error", "Every command ends with a period.",
+                    span=self.current.span,
+                )
             start = self.expects("identifier", "Expected an SPSS command.")
-            command = start.text.casefold() if not self.official_v03 or start.text.isascii() else start.text
+            command = _ascii_keyword(start.text)
             if self.official_v03 and command in {"string", "delete"}:
                 raise frontend_error("unsupported_spss_command", "Python schema commands are outside official Frontend 0.3.", span=start.span, command=start.text)
             if command == "recode":
@@ -854,7 +904,7 @@ class _Parser:
             elif command == "delete":
                 commands.append(self.delete_variables(start))
             elif command == "variable":
-                if self.current.kind == "identifier" and self.current.text.casefold() == "level":
+                if self.current.kind == "identifier" and _ascii_keyword(self.current.text) == "level":
                     commands.append(self.variable_level(start))
                 else:
                     commands.append(self.variable_labels(start))

@@ -25,6 +25,12 @@ Unsupported source features, SQL targets, or export paths fail explicitly.
 There is no silent truncation, type conversion, metadata loss, or partial
 import.
 
+Numeric source values must be finite binary64 or system missing. A SAV NaN
+becomes SQL NULL (system missing) under the declared
+`canonicalize_to_sql_null_during_spss_decode` reader policy. Infinities and
+negative zero are refused before mutation on every SQL profile, because not
+every profile keeps the sign of zero.
+
 ## Package layout
 
 - `openstatspec.core`: pure standard concepts, validation, versions,
