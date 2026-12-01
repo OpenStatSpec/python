@@ -95,11 +95,13 @@ def _run_frontend_case(case: dict, compile_request) -> None:
 def test_frontend_v01_supplement(case):
     # Default frontend path, the one that runs the published 0.1 manifest.
     _run_frontend_case(case, _compile_typed)
+    assert len(_manifest("spss-syntax-frontend-0.1-supplement-1.json")["cases"]) == 16
 
 
 @pytest.mark.parametrize("case", _cases("spss-syntax-frontend-0.2-supplement-1.json"))
 def test_frontend_v02_supplement(case):
     _run_frontend_case(case, _compile_typed)
+    assert len(_manifest("spss-syntax-frontend-0.2-supplement-1.json")["cases"]) == 14
 
 
 @pytest.mark.parametrize("case", _cases("spss-syntax-frontend-0.3-supplement-1.json"))

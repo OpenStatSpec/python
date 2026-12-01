@@ -929,6 +929,13 @@ class _Parser:
 def parse_spss_syntax(source: str, *, official_v03: bool = False) -> SpssSyntaxProgram:
     """Parse the supported command subset into a catalog-independent AST."""
     normalized = normalize_spss_source(source)
+    stripped = normalized.rstrip()
+    # Termination is checked first, even when the trailing text is a comment.
+    if not official_v03 and stripped and not stripped.endswith("."):
+        raise frontend_error(
+            "spss_syntax_error", "Every command ends with a period.",
+            span=_span(normalized, len(stripped), len(stripped)),
+        )
     comment = re.search(r"(?m)^[ \t]*\*", normalized)
     if comment is not None and not official_v03:
         raise frontend_error(
